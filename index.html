@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Demográfico — Triángulo Norte 2030</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#090d12;--surface:#0f1520;--surface2:#141c2a;--surface3:#1a2235;
+  --border:rgba(255,255,255,.07);
+  --gold:#c9a84c;--gold-dim:rgba(201,168,76,.12);
+  --rust:#c0392b;--rust-dim:rgba(192,57,43,.14);
+  --green:#27ae60;--green-dim:rgba(39,174,96,.12);
+  --sv:#4fc3f7;--gt:#81c784;--hn:#ffb74d;
+  --text:#e8e4dc;--muted:rgba(232,228,220,.42);--muted2:rgba(232,228,220,.7);
+  --font-d:'Playfair Display',serif;--font-b:'DM Sans',sans-serif;--font-m:'DM Mono',monospace;
+}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--font-b);font-size:13px;min-height:100vh;overflow-x:hidden;cursor:none}
+#cur{position:fixed;width:10px;height:10px;background:var(--gold);border-radius:50%;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);transition:width .2s,height .2s;mix-blend-mode:screen}
+#cur.big{width:30px;height:30px;opacity:.4}
+
+/* ── HEADER ── */
+header{
+  padding:1rem 1.5rem;border-bottom:1px solid var(--border);
+  display:grid;grid-template-columns:1fr auto auto;gap:1rem;align-items:center;
+  background:linear-gradient(135deg,rgba(201,168,76,.06) 0%,transparent 60%);
+  position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);
+}
+.h-title{font-family:var(--font-d);font-size:clamp(1rem,2vw,1.45rem);font-weight:700;line-height:1.15}
+.h-title em{font-style:italic;color:var(--gold)}
+.h-sub{margin-top:.2rem;font-size:.65rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.badge{display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .9rem;border:1px solid;font-size:.75rem;letter-spacing:.06em;white-space:nowrap}
+.badge-base{border-color:var(--gold);color:var(--gold);background:var(--gold-dim)}
+.badge-presion{border-color:var(--rust);color:#ef9a9a;background:var(--rust-dim)}
+.badge-suavizado{border-color:var(--green);color:#81c784;background:var(--green-dim)}
+.dot-live{width:5px;height:5px;border-radius:50%;animation:blink 1.4s infinite;flex-shrink:0}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.15}}
+.dot-gold{background:var(--gold)}.dot-rust{background:var(--rust)}.dot-green{background:var(--green)}
+
+/* ── FILTRO DE PAÍS ── */
+.pais-filter{display:flex;gap:.35rem;flex-shrink:0}
+.pfbtn{
+  padding:.3rem .7rem;border:1px solid var(--border);background:transparent;
+  color:var(--muted);font-size:.7rem;cursor:pointer;transition:all .2s;
+  font-family:var(--font-b);letter-spacing:.05em;
+}
+.pfbtn:hover{border-color:rgba(255,255,255,.2);color:var(--text)}
+.pfbtn.pf-sv.on{border-color:var(--sv);color:var(--sv);background:rgba(79,195,247,.1)}
+.pfbtn.pf-gt.on{border-color:var(--gt);color:var(--gt);background:rgba(129,199,132,.1)}
+.pfbtn.pf-hn.on{border-color:var(--hn);color:var(--hn);background:rgba(255,183,77,.1)}
+.pfbtn.pf-all.on{border-color:var(--gold);color:var(--gold);background:var(--gold-dim)}
+
+/* ── LAYOUT ── */
+.wrap{display:grid;grid-template-columns:270px 1fr;min-height:calc(100vh - 64px)}
+
+/* ── PANEL CONTROLES ── */
+aside{
+  padding:1rem;border-right:1px solid var(--border);
+  background:var(--surface);display:flex;flex-direction:column;gap:1rem;
+  overflow-y:auto;max-height:calc(100vh - 64px);position:sticky;top:64px;
+}
+.ctrl-sec{border-top:1px solid var(--border);padding-top:.9rem}
+.ctrl-sec:first-child{border-top:none;padding-top:0}
+.ctrl-lbl{font-size:.58rem;letter-spacing:.3em;text-transform:uppercase;color:var(--gold);display:block;margin-bottom:.6rem}
+
+/* Presets */
+.presets{display:flex;flex-direction:column;gap:.3rem}
+.pbtn{
+  width:100%;padding:.55rem .8rem;border:1px solid var(--border);background:transparent;
+  color:var(--muted);font-size:.78rem;cursor:pointer;transition:all .2s;
+  display:flex;align-items:center;gap:.5rem;font-family:var(--font-b);text-align:left;
+}
+.pbtn:hover{border-color:rgba(201,168,76,.3);color:var(--text)}
+.pbtn.act-base{border-color:var(--gold);background:var(--gold-dim);color:var(--gold)}
+.pbtn.act-pres{border-color:var(--rust);background:var(--rust-dim);color:#ef9a9a}
+.pbtn.act-suz{border-color:var(--green);background:var(--green-dim);color:#81c784}
+.pdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.pbtn .pdesc{font-size:.62rem;color:var(--muted);display:block;margin-top:.1rem}
+
+/* Sliders */
+.sliders{display:flex;flex-direction:column;gap:.8rem}
+.sl-hdr{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.25rem}
+.sl-name{font-size:.76rem;color:var(--muted2);font-weight:500}
+.sl-val{font-family:var(--font-m);font-size:.8rem;color:var(--gold);font-weight:500}
+.sl-desc{font-size:.63rem;color:var(--muted);line-height:1.4;margin-bottom:.35rem}
+input[type=range]{-webkit-appearance:none;width:100%;height:2px;background:rgba(255,255,255,.08);outline:none;cursor:pointer;border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--gold);cursor:pointer;transition:transform .15s;box-shadow:0 0 6px rgba(201,168,76,.4)}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.4)}
+
+/* KPIs compactos */
+.kpi-grid{display:flex;flex-direction:column;gap:.35rem}
+.kpi{padding:.6rem .75rem;background:var(--surface2);border:1px solid var(--border);display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:.05rem}
+.kpi-ctry{font-size:.58rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.kpi-idx{font-size:.58rem;color:var(--muted);opacity:.6}
+.kpi-val{font-family:var(--font-m);font-size:.95rem;font-weight:500;grid-row:1/3;grid-column:2;text-align:right;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:.05rem}
+.kpi-ref{font-size:.58rem;color:var(--muted);font-family:var(--font-m)}
+.kpi-delta{font-size:.62rem}
+.sv-c{color:var(--sv)}.gt-c{color:var(--gt)}.hn-c{color:var(--hn)}
+.up{color:#ef9a9a}.dn{color:#a5d6a7}.eq{color:var(--muted)}
+
+.metanota{padding:.6rem .75rem;background:var(--gold-dim);border-left:2px solid rgba(201,168,76,.4);font-size:.63rem;color:var(--muted);line-height:1.5}
+.metanota strong{color:var(--gold)}
+
+/* ── MAIN ── */
+main{padding:1rem;display:flex;flex-direction:column;gap:1rem;overflow-y:auto}
+
+/* Chart blocks */
+.chart-block{background:var(--surface);border:1px solid var(--border);padding:1.1rem}
+.cb-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.9rem;flex-wrap:wrap;gap:.4rem}
+.cb-title{font-family:var(--font-d);font-size:.98rem;font-weight:700;line-height:1.2}
+.cb-title em{font-style:italic;color:var(--gold)}
+.cb-sub{font-size:.63rem;color:var(--muted);margin-top:.15rem;line-height:1.4}
+.cb-tags{display:flex;gap:.3rem;flex-wrap:wrap;align-items:flex-start}
+.tag{font-size:.57rem;letter-spacing:.1em;text-transform:uppercase;padding:.13rem .38rem;border:1px solid}
+.tag-sv{border-color:rgba(79,195,247,.35);color:var(--sv)}
+.tag-gt{border-color:rgba(129,199,132,.35);color:var(--gt)}
+.tag-hn{border-color:rgba(255,183,77,.35);color:var(--hn)}
+.tag-fem{border-color:rgba(206,147,216,.4);color:#ce93d8;transition:opacity .2s}
+.tag-fem.off{opacity:.35;text-decoration:line-through}
+.tag-scen{border-color:rgba(201,168,76,.3);color:var(--gold)}
+.cw{position:relative;height:230px}
+.chart-close-btn{
+  position:absolute;top:.4rem;right:.4rem;z-index:10;
+  background:rgba(15,21,32,.85);border:1px solid rgba(201,168,76,.3);
+  color:var(--muted);font-size:.75rem;cursor:pointer;
+  width:22px;height:22px;display:none;align-items:center;justify-content:center;
+  border-radius:2px;transition:color .15s,border-color .15s;line-height:1;
+}
+.chart-close-btn:hover{color:var(--gold);border-color:var(--gold);}
+.chart-close-btn.visible{display:flex;}
+
+/* Insights */
+.insights{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.7rem;margin-top:.9rem}
+.ins{padding:.8rem .9rem;background:var(--surface2);border:1px solid var(--border);border-top:2px solid var(--gold)}
+.ins.red{border-top-color:var(--rust)}.ins.green{border-top-color:var(--green)}.ins.fem{border-top-color:#ce93d8}
+.ins-val{font-family:var(--font-m);font-size:1.4rem;font-weight:500;color:var(--gold);display:block;line-height:1;margin-bottom:.25rem}
+.ins.red .ins-val{color:#ef9a9a}.ins.green .ins-val{color:#a5d6a7}.ins.fem .ins-val{color:#ce93d8}
+.ins-lbl{font-size:.63rem;color:var(--muted);line-height:1.35}
+
+/* ── PANEL EMERGENTE / TOOLTIP CONTEXTUAL ── */
+.ctx-panel{
+  position:fixed;bottom:1.2rem;right:1.2rem;width:320px;
+  background:var(--surface);border:1px solid var(--gold);
+  padding:1rem 1.1rem;z-index:100;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);
+  transform:translateY(140%);opacity:0;
+  transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .3s;
+  pointer-events:none;
+}
+.ctx-panel.show{transform:translateY(0);opacity:1;pointer-events:auto;}
+.ctx-close{position:absolute;top:.5rem;right:.7rem;cursor:pointer;font-size:.85rem;color:var(--muted);background:none;border:none;}
+.ctx-close:hover{color:var(--text);}
+.ctx-tag{font-size:.55rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:.4rem;display:block}
+.ctx-title{font-family:var(--font-d);font-size:.95rem;font-weight:700;margin-bottom:.5rem;line-height:1.3}
+.ctx-body{font-size:.72rem;color:var(--muted);line-height:1.65}
+.ctx-body strong{color:var(--text)}
+.ctx-stat{display:flex;justify-content:space-between;padding:.25rem 0;border-top:1px solid var(--border);margin-top:.4rem}
+.ctx-stat span:first-child{font-size:.65rem;color:var(--muted)}
+.ctx-stat span:last-child{font-family:var(--font-m);font-size:.75rem;font-weight:500}
+
+/* Insight clickeable */
+.ins{cursor:pointer;transition:border-color .2s,background .2s}
+.ins:hover{border-color:rgba(201,168,76,.3);background:rgba(201,168,76,.04)}
+
+/* Alerta */
+.sv-alert{margin-top:.9rem;padding:.9rem 1.1rem;background:linear-gradient(135deg,rgba(192,57,43,.12),rgba(192,57,43,.03));border:1px solid rgba(192,57,43,.25);border-left:3px solid var(--rust);display:none}
+.sv-alert.visible{display:block}
+.sv-alert-title{font-family:var(--font-d);font-size:.9rem;font-weight:700;color:#ef9a9a;margin-bottom:.3rem}
+.sv-alert p{font-size:.72rem;color:var(--muted);line-height:1.6}
+.sv-alert .anum{font-family:var(--font-m);color:#ef9a9a;font-weight:500}
+
+/* ── CUADRO COMPARATIVO PEA (nuevo) ── */
+.pea-block{background:var(--surface);border:1px solid var(--border);padding:1.1rem}
+.pea-title{font-family:var(--font-d);font-size:.95rem;font-weight:700;color:var(--text);margin-bottom:.3rem}
+.pea-title em{color:var(--gold);font-style:italic}
+.pea-sub{font-size:.63rem;color:var(--muted);margin-bottom:1rem;line-height:1.4}
+.pea-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem}
+.pea-card{padding:.9rem;background:var(--surface2);border:1px solid var(--border)}
+.pea-card-sv{border-left:3px solid var(--sv)}
+.pea-card-gt{border-left:3px solid var(--gt)}
+.pea-card-hn{border-left:3px solid var(--hn)}
+.pea-country{font-size:.6rem;letter-spacing:.15em;text-transform:uppercase;margin-bottom:.6rem;display:block}
+.pea-country-sv{color:var(--sv)}.pea-country-gt{color:var(--gt)}.pea-country-hn{color:var(--hn)}
+.pea-row{display:flex;justify-content:space-between;align-items:center;padding:.25rem 0;border-bottom:1px solid var(--border)}
+.pea-row:last-child{border-bottom:none;padding-top:.4rem;margin-top:.1rem}
+.pea-label{font-size:.68rem;color:var(--muted)}
+.pea-val-base{font-family:var(--font-m);font-size:.8rem;font-weight:500}
+.pea-val-sv{color:var(--sv)}.pea-val-gt{color:var(--gt)}.pea-val-hn{color:var(--hn)}
+.pea-val-scen{font-family:var(--font-m);font-size:.8rem;font-weight:700}
+.pea-arrow{font-size:.65rem;margin:0 .3rem}
+.up-col{color:#ef9a9a}.dn-col{color:#a5d6a7}.eq-col{color:var(--muted)}
+.pea-legend{margin-top:.8rem;padding:.6rem .8rem;background:rgba(201,168,76,.06);border:1px solid var(--border);font-size:.63rem;color:var(--muted);line-height:1.5}
+.pea-legend strong{color:var(--gold)}
+
+/* Tabla supuestos compacta */
+.sup-table{width:100%;border-collapse:collapse;font-size:.68rem;margin-top:.7rem}
+.sup-table th{text-align:left;padding:.35rem .5rem;font-size:.56rem;letter-spacing:.15em;text-transform:uppercase;color:var(--gold);border-bottom:1px solid var(--border);font-weight:400}
+.sup-table td{padding:.35rem .5rem;border-bottom:1px solid var(--border);color:var(--muted);font-family:var(--font-m)}
+.sup-table td:first-child{color:var(--text);font-family:var(--font-b);font-size:.68rem}
+.sup-table tr:last-child td{border-bottom:none}
+
+/* Previsional cards */
+.prev-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.7rem;margin-top:.8rem}
+.prev-card{padding:.85rem;background:var(--surface2);border:1px solid var(--border)}
+.prev-card-sv{border-left:3px solid var(--sv)}.prev-card-gt{border-left:3px solid var(--gt)}.prev-card-hn{border-left:3px solid var(--hn)}
+.prev-row{display:flex;justify-content:space-between;padding:.18rem 0;font-size:.7rem}
+.prev-label{color:var(--muted)}.prev-num{font-family:var(--font-m);font-size:.75rem}
+
+/* Footer */
+footer{padding:.7rem 1.5rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.4rem;font-size:.62rem;color:var(--muted)}
+
+@media(max-width:860px){
+  .wrap{grid-template-columns:1fr}
+  aside{position:relative;top:0;max-height:none;border-right:none;border-bottom:1px solid var(--border)}
+  header{grid-template-columns:1fr}
+  .pea-grid{grid-template-columns:1fr}
+  .pais-filter{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="cur"></div>
+
+<header>
+  <div>
+    <div class="h-title">Simulador de Escenarios Demográficos — <em>Triángulo Norte 2030</em></div>
+    <div class="h-sub">IE · IPD · Análisis de sensibilidad · Proyección Holt · Corte homogéneo 2022</div>
+  </div>
+  <!-- Filtro por país -->
+  <div class="pais-filter">
+    <span style="font-size:.6rem;color:var(--muted);align-self:center;letter-spacing:.1em;text-transform:uppercase;margin-right:.2rem">Países:</span>
+    <button class="pfbtn pf-all on" id="pfAll" onclick="toggleTodos()">Todos</button>
+    <button class="pfbtn pf-sv on" id="pfSV" onclick="togglePais('sv')">El Salvador</button>
+    <button class="pfbtn pf-gt on" id="pfGT" onclick="togglePais('gt')">Guatemala</button>
+    <button class="pfbtn pf-hn on" id="pfHN" onclick="togglePais('hn')">Honduras</button>
+  </div>
+  <div class="badge badge-base" id="scenBadge">
+    <div class="dot-live dot-gold"></div>
+    <span id="scenLabel">Escenario base</span>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ══ CONTROLES ════════════════════════════════════ -->
+<aside>
+
+  <div class="ctrl-sec">
+    <span class="ctrl-lbl">Escenarios predefinidos</span>
+    <div class="presets">
+      <button class="pbtn act-base" id="btnBase" onclick="preset('base')">
+        <div class="pdot" style="background:var(--gold)"></div>
+        <span>Escenario base (inercial)<span class="pdesc">Tendencia Holt sin cambios · "¿Qué pasa si no se hace nada?"</span></span>
+      </button>
+      <button class="pbtn" id="btnPres" onclick="preset('presion')">
+        <div class="pdot" style="background:var(--rust)"></div>
+        <span>Presión máxima<span class="pdesc">TGF -20% · Emigración +30% · Cobertura -10 pp</span></span>
+      </button>
+      <button class="pbtn" id="btnSuz" onclick="preset('suavizado')">
+        <div class="pdot" style="background:var(--green)"></div>
+        <span>Escenario suavizado<span class="pdesc">TGF +15% · Emigración -30% · Cobertura +10 pp</span></span>
+      </button>
+    </div>
+  </div>
+
+  <div class="ctrl-sec">
+    <span class="ctrl-lbl">Ajuste manual de supuestos</span>
+    <div class="sliders">
+      <div>
+        <div class="sl-hdr"><span class="sl-name">Fecundidad (TGF)</span><span class="sl-val" id="vFec">0%</span></div>
+        <p class="sl-desc">Negativo = caída adicional. Sube el IPD porque el denominador baja.</p>
+        <input type="range" id="slFec" min="-30" max="30" value="0" step="1" oninput="recalc()">
+      </div>
+      <div>
+        <div class="sl-hdr"><span class="sl-name">Emigración neta</span><span class="sl-val" id="vMig">0%</span></div>
+        <p class="sl-desc">Positivo = más emigración. Reduce la base joven activa y sube el IE.</p>
+        <input type="range" id="slMig" min="-50" max="50" value="0" step="1" oninput="recalc()">
+      </div>
+      <div>
+        <div class="sl-hdr"><span class="sl-name">Cobertura previsional</span><span class="sl-val" id="vCob">0 pp</span></div>
+        <p class="sl-desc">Variación en puntos porcentuales. Mueve los resultados de la tabla PEA.</p>
+        <input type="range" id="slCob" min="-15" max="15" value="0" step="1" oninput="recalc()">
+      </div>
+    </div>
+  </div>
+
+  <div class="ctrl-sec">
+    <span class="ctrl-lbl">IE en 2030 · base vs. escenario</span>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <span class="kpi-ctry">El Salvador</span>
+        <span class="kpi-idx">Índice de Envejecimiento</span>
+        <div class="kpi-val sv-c">
+          <span id="kIE_sv">53.0</span>
+          <span class="kpi-ref">base: 53.0</span>
+          <span class="kpi-delta" id="dIE_sv"></span>
+        </div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-ctry">Guatemala</span>
+        <span class="kpi-idx">Índice de Envejecimiento</span>
+        <div class="kpi-val gt-c">
+          <span id="kIE_gt">25.2</span>
+          <span class="kpi-ref">base: 25.2</span>
+          <span class="kpi-delta" id="dIE_gt"></span>
+        </div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-ctry">Honduras</span>
+        <span class="kpi-idx">Índice de Envejecimiento</span>
+        <div class="kpi-val hn-c">
+          <span id="kIE_hn">25.7</span>
+          <span class="kpi-ref">base: 25.7</span>
+          <span class="kpi-delta" id="dIE_hn"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctrl-sec">
+    <span class="ctrl-lbl">IPD en 2030 · base vs. escenario</span>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <span class="kpi-ctry">El Salvador</span>
+        <span class="kpi-idx">Índice de Presión Demográfica</span>
+        <div class="kpi-val sv-c">
+          <span id="kIPD_sv">7.60</span>
+          <span class="kpi-ref">base: 7.60</span>
+          <span class="kpi-delta" id="dIPD_sv"></span>
+        </div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-ctry">Guatemala</span>
+        <span class="kpi-idx">Índice de Presión Demográfica</span>
+        <div class="kpi-val gt-c">
+          <span id="kIPD_gt">3.71</span>
+          <span class="kpi-ref">base: 3.71</span>
+          <span class="kpi-delta" id="dIPD_gt"></span>
+        </div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-ctry">Honduras</span>
+        <span class="kpi-idx">Índice de Presión Demográfica</span>
+        <div class="kpi-val hn-c">
+          <span id="kIPD_hn">3.14</span>
+          <span class="kpi-ref">base: 3.14</span>
+          <span class="kpi-delta" id="dIPD_hn"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctrl-sec">
+    <div class="metanota"><strong>Nota metodológica:</strong> Escenarios = análisis de sensibilidad exógena sobre proyección Holt (ONU WPP 2024). No son simulaciones causales. Datos previsionales verificados: IGSS 2025, IHSS 2024, ISSS 2022.</div>
+  </div>
+
+</aside>
+
+<!-- ══ GRÁFICOS Y RESULTADOS ═════════════════════════ -->
+<main>
+
+  <!-- Gráfico IE -->
+  <div class="chart-block">
+    <div class="cb-header">
+      <div>
+        <div class="cb-title"><em>Índice de Envejecimiento</em> — TN 2000–2030</div>
+        <div class="cb-sub">IE = (Pob. 60+ / Pob. 0–14) × 100 · Observado 2000–2022 · Proyección Holt 2023–2030 · Línea de referencia: IE = 50</div>
+      </div>
+      <div class="cb-tags">
+        <span class="tag tag-sv" id="tgSV_IE">El Salvador</span>
+        <span class="tag tag-gt" id="tgGT_IE">Guatemala</span>
+        <span class="tag tag-hn" id="tgHN_IE">Honduras</span>
+        <span class="tag tag-fem" id="tagMujeres" onclick="toggleMujeres()" style="cursor:pointer;user-select:none" title="Clic para mostrar/ocultar">IE Mujeres SV &#x25CF;</span>
+        <span class="tag tag-scen" id="tagIE">Base</span>
+      </div>
+    </div>
+    <div class="cw" id="cwIE"><canvas id="chartIE"></canvas></div>
+    <div class="insights" id="insIE"></div>
+    <div class="sv-alert" id="alertIE">
+      <div class="sv-alert-title">Zona de alerta estructural — El Salvador</div>
+      <p>El IE supera <span class="anum" id="alertIEval">60</span> en este escenario. Con 970,242 cotizantes y 182,483 pensionados (ISSS 2022), la razón de 5.3 cotizantes por pensionado, ya la más baja del TN, se deteriora estructuralmente si la emigración joven persiste y el IE sigue subiendo.</p>
+    </div>
+  </div>
+
+  <!-- Gráfico IPD -->
+  <div class="chart-block">
+    <div class="cb-header">
+      <div>
+        <div class="cb-title"><em>Índice de Presión Demográfica</em> — TN 2000–2030</div>
+        <div class="cb-sub">IPD = Dependencia tercera edad (65+) / TGF · Construcción propia · Línea de referencia: IPD = 8</div>
+      </div>
+      <div class="cb-tags">
+        <span class="tag tag-sv" id="tgSV_IPD">El Salvador</span>
+        <span class="tag tag-gt" id="tgGT_IPD">Guatemala</span>
+        <span class="tag tag-hn" id="tgHN_IPD">Honduras</span>
+        <span class="tag tag-scen" id="tagIPD">Base</span>
+      </div>
+    </div>
+    <div class="cw" id="cwIPD"><canvas id="chartIPD"></canvas></div>
+    <div class="insights" id="insIPD"></div>
+    <div class="sv-alert" id="alertIPD">
+      <div class="sv-alert-title">Señal de insostenibilidad previsional — El Salvador</div>
+      <p>IPD de <span class="anum" id="alertIPDval">8+</span> en este escenario. La presión sobre los sistemas contributivos se vuelve crítica: El Salvador 5.3:1, Guatemala 7.6:1 (IGSS 2025), Honduras ~10:1. Con cobertura previsional de <span class="anum" id="alertIPDcob">28.4%</span> en SV, el déficit actuarial se amplía sin reforma.</p>
+    </div>
+  </div>
+
+  <!-- ══ CUADRO COMPARATIVO PEA (nuevo) ══════════════ -->
+  <div class="pea-block">
+    <div class="cb-header">
+      <div>
+        <div class="pea-title"><em>Cobertura de la PEA</em> — Comparativo inicial, real y escenario</div>
+        <div class="pea-sub">Evolución desde la cobertura observada 2000 hasta el valor base 2024 y el resultado proyectado bajo el escenario activo. Fuentes: OIT 2021, CEPAL Panorama Social 2024, IGSS/IHSS/ISSS.</div>
+      </div>
+      <span class="tag tag-scen" id="tagPEA">Base</span>
+    </div>
+    <div class="pea-grid">
+
+      <!-- El Salvador -->
+      <div class="pea-card pea-card-sv">
+        <span class="pea-country pea-country-sv">El Salvador</span>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura 2000 (inicial)</span>
+          <span class="pea-val-base pea-val-sv">~18%</span>
+        </div>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura 2022 (ISSS real)</span>
+          <span class="pea-val-base pea-val-sv">33%</span>
+        </div>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura base 2030 (CEPAL)</span>
+          <span class="pea-val-base pea-val-sv">28.4%</span>
+        </div>
+        <div class="pea-row" style="border-bottom:none;background:rgba(79,195,247,.05);margin:0 -.85rem;padding:.4rem .85rem;margin-top:.3rem">
+          <span class="pea-label" style="color:var(--muted2);font-weight:600">Cobertura 2030 — escenario</span>
+          <span class="pea-val-scen" id="peaSV_scen" style="color:var(--sv)">28.4%</span>
+        </div>
+        <div style="margin-top:.4rem;font-size:.63rem;color:var(--muted)">
+          Cotizantes: 970,242 · Pensionados: 182,483 · Razón: <span style="color:#ef9a9a;font-weight:700">5.3:1</span>
+        </div>
+      </div>
+
+      <!-- Guatemala -->
+      <div class="pea-card pea-card-gt">
+        <span class="pea-country pea-country-gt">Guatemala</span>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura 2000 (inicial)</span>
+          <span class="pea-val-base pea-val-gt">~14%</span>
+        </div>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura 2025 (IGSS real)</span>
+          <span class="pea-val-base pea-val-gt">22.1%</span>
+        </div>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura base 2030 (CEPAL)</span>
+          <span class="pea-val-base pea-val-gt">18.5%</span>
+        </div>
+        <div class="pea-row" style="border-bottom:none;background:rgba(129,199,132,.05);margin:0 -.85rem;padding:.4rem .85rem;margin-top:.3rem">
+          <span class="pea-label" style="color:var(--muted2);font-weight:600">Cobertura 2030 — escenario</span>
+          <span class="pea-val-scen" id="peaGT_scen" style="color:var(--gt)">18.5%</span>
+        </div>
+        <div style="margin-top:.4rem;font-size:.63rem;color:var(--muted)">
+          Cotizantes: 1,742,810 · Pensionados: 228,176 · Razón: <span style="color:#fff176;font-weight:700">7.6:1</span>
+        </div>
+      </div>
+
+      <!-- Honduras -->
+      <div class="pea-card pea-card-hn">
+        <span class="pea-country pea-country-hn">Honduras</span>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura 2000 (inicial)</span>
+          <span class="pea-val-base pea-val-hn">~9%</span>
+        </div>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura 2024 (IHSS real)</span>
+          <span class="pea-val-base pea-val-hn">14.65%</span>
+        </div>
+        <div class="pea-row">
+          <span class="pea-label">Cobertura base 2030 (CEPAL)</span>
+          <span class="pea-val-base pea-val-hn">16.3%</span>
+        </div>
+        <div class="pea-row" style="border-bottom:none;background:rgba(255,183,77,.05);margin:0 -.85rem;padding:.4rem .85rem;margin-top:.3rem">
+          <span class="pea-label" style="color:var(--muted2);font-weight:600">Cobertura 2030 — escenario</span>
+          <span class="pea-val-scen" id="peaHN_scen" style="color:var(--hn)">16.3%</span>
+        </div>
+        <div style="margin-top:.4rem;font-size:.63rem;color:var(--muted)">
+          Cotizantes: 892,325 · Pensionados IVM: 656,043 · Razón: <span style="color:#a5d6a7;font-weight:700">~10:1</span>
+        </div>
+      </div>
+
+    </div>
+  <!-- ══ PROYECCIÓN RAZÓN 3:1 ═══════════════════════════════════ -->
+  <div class="chart-block" id="blockRazon3">
+    <div class="cb-header">
+      <div>
+        <div class="cb-title"><em>¿Cuándo llega El Salvador a razón 3:1?</em> — Proyección de sostenibilidad previsional</div>
+        <div class="cb-sub" id="razon3Sub">Razón cotizantes/pensionado proyectada 2022–2040. Línea crítica: 3:1 (umbral de quiebra técnica del sistema de reparto). Base en correlación IPD→razón previsional verificada.</div>
+      </div>
+      <div class="cb-tags">
+        <span class="tag tag-sv">El Salvador</span>
+        <span class="tag" style="border-color:rgba(192,57,43,.4);color:#ef9a9a">Crítico</span>
+        <span class="tag" style="border-color:rgba(201,168,76,.3);color:var(--gold)">Umbral 3:1</span>
+      </div>
+    </div>
+    <div class="cw" style="height:200px"><canvas id="chartRazon"></canvas></div>
+    <div class="insights" id="insRazon" style="margin-top:.8rem"></div>
+  </div>
+
+    <div class="pea-legend" id="peaLegend">
+      La cobertura base 2030 refleja la trayectoria CEPAL. El valor del escenario resulta de aplicar el slider de cobertura previsional. Una caída de cobertura combinada con un IE alto significa que una proporción creciente de adultos mayores envejece fuera del sistema formal, sin acceso a pensión ni a servicios de cuidado contributivos.
+    </div>
+  </div>
+
+  <!-- Tabla de supuestos compacta -->
+  <div class="chart-block">
+    <div class="cb-title" style="margin-bottom:.6rem">Supuestos del escenario activo</div>
+    <table class="sup-table">
+      <thead>
+        <tr>
+          <th>Supuesto</th><th>Valor base</th><th>Modificación</th><th>Valor escenario</th><th>Efecto</th>
+        </tr>
+      </thead>
+      <tbody id="supBody">
+        <tr><td>TGF El Salvador 2030</td><td>1.707</td><td>0%</td><td>1.707</td><td>Sin cambio</td></tr>
+        <tr><td>TGF Guatemala 2030</td><td>2.132</td><td>0%</td><td>2.132</td><td>Sin cambio</td></tr>
+        <tr><td>TGF Honduras 2030</td><td>2.325</td><td>0%</td><td>2.325</td><td>Sin cambio</td></tr>
+        <tr><td>Emigración neta TN</td><td>Tendencia ONU</td><td>0%</td><td>Sin cambio</td><td>IE sin cambio</td></tr>
+        <tr><td>Cobertura PEA El Salvador</td><td>28.4%</td><td>0 pp</td><td>28.4%</td><td>Sin cambio</td></tr>
+        <tr><td>Cobertura PEA Guatemala</td><td>18.5%</td><td>0 pp</td><td>18.5%</td><td>Sin cambio</td></tr>
+        <tr><td>Cobertura PEA Honduras</td><td>16.3%</td><td>0 pp</td><td>16.3%</td><td>Sin cambio</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</main>
+</div>
+
+<footer>
+  <span>Fuente: ONU WPP 2024 / CELADE-CEPAL / IGSS Guatemala dic. 2025 / IHSS Honduras 2024 / ISSS El Salvador nov. 2022</span>
+  <span>IE e IPD: construcción propia · Método: Suavizamiento Exponencial Holt · Corte homogéneo: 2022</span>
+  <span>Equipo de investigación doctoral ICAP 2026 · XVII Doctorado Gestión Pública y Empresarial</span>
+</footer>
+
+<script>
+// ── CURSOR ────────────────────────────────────────────────
+const cur = document.getElementById('cur');
+document.addEventListener('mousemove', e => { cur.style.left=e.clientX+'px'; cur.style.top=e.clientY+'px'; });
+document.querySelectorAll('button,input').forEach(el => {
+  el.addEventListener('mouseenter', ()=>cur.classList.add('big'));
+  el.addEventListener('mouseleave', ()=>cur.classList.remove('big'));
+});
+
+// ── DATOS ────────────────────────────────────────────────
+const ANIOS = Array.from({length:31},(_,i)=>2000+i);
+const IE_OBS = {
+  sv:[18.56,19.64,20.8,22.04,23.34,24.73,26.18,27.2,27.85,28.65,29.57,30.6,31.72,32.9,34.1,35.33,36.62,37.94,39.24,40.5,41.57,42.51,43.76],
+  gt:[12.16,12.25,12.38,12.55,12.76,13.0,13.27,13.57,13.92,14.32,14.74,15.17,15.63,16.12,16.64,17.18,17.73,18.31,18.92,19.55,20.14,20.56,21.08],
+  hn:[10.39,10.44,10.53,10.64,10.79,10.98,11.22,11.52,11.89,12.34,12.86,13.41,14.0,14.62,15.28,15.96,16.68,17.41,18.14,18.86,19.52,20.06,20.68]
+};
+// IE Mujeres El Salvador (hallazgo de feminización del trabajo final)
+const IE_MUJ_SV_OBS = [22.0,23.3,24.7,26.2,27.8,29.5,31.3,32.6,33.5,34.5,35.6,36.8,38.1,39.5,40.9,42.4,43.9,45.5,47.2,48.7,50.0,51.2,42.2+9.1]; // aprox basado en brecha 2022 = 20.4 pts
+const IE_MUJ_SV_OBS_REAL = [22.0,23.3,24.7,26.2,27.8,29.5,31.3,32.6,33.5,34.5,35.6,36.8,38.1,39.5,40.9,42.4,43.9,45.5,47.2,48.7,50.0,51.2,54.3];
+const IE_MUJ_SV_HOLT = [55.8,57.3,58.8,60.3,61.8,63.3,64.9,68.4]; // 2030=68.4 según hallazgos
+
+const IE_HOLT = {
+  sv:[44.91,46.07,47.23,48.38,49.53,50.69,51.84,53.0],
+  gt:[21.59,22.11,22.62,23.14,23.65,24.17,24.68,25.2],
+  hn:[21.31,21.93,22.56,23.19,23.82,24.45,25.07,25.7]
+};
+const IPD_OBS = {
+  sv:[2.606,2.887,3.213,3.562,3.928,4.263,4.569,4.745,4.837,4.868,4.896,4.924,5.011,5.098,5.186,5.366,5.693,5.965,6.196,6.315,6.426,6.499,6.622],
+  gt:[1.556,1.584,1.626,1.664,1.7,1.757,1.805,1.859,1.929,1.983,2.033,2.082,2.133,2.187,2.246,2.306,2.368,2.488,2.625,2.816,2.985,3.084,3.153],
+  hn:[1.277,1.309,1.35,1.395,1.436,1.478,1.522,1.556,1.592,1.632,1.683,1.734,1.792,1.863,1.941,2.021,2.102,2.189,2.259,2.347,2.429,2.49,2.564]
+};
+const IPD_HOLT = {
+  sv:[6.74,6.87,6.99,7.11,7.23,7.35,7.48,7.6],
+  gt:[3.22,3.29,3.36,3.43,3.5,3.57,3.64,3.71],
+  hn:[2.63,2.71,2.78,2.85,2.92,3.0,3.07,3.14]
+};
+const TGF_BASE = {sv:1.707, gt:2.132, hn:2.325};
+const COB_BASE = {sv:28.4, gt:18.5, hn:16.3};
+const BASE_IE  = {sv:53.0, gt:25.2, hn:25.7};
+const BASE_IPD = {sv:7.6, gt:3.71, hn:3.14};
+
+// ── ESTADO DE FILTRO MÚLTIPLE ─────────────────────────────
+let seleccion = {sv:true, gt:true, hn:true}; // selección múltiple independiente
+var mostrarMujeres = true; // toggle IE Mujeres SV
+
+function toggleMujeres() {
+  mostrarMujeres = !mostrarMujeres;
+  var tag = document.getElementById('tagMujeres');
+  if (tag) {
+    if (mostrarMujeres) tag.classList.remove('off');
+    else tag.classList.add('off');
+  }
+  recalc();
+}
+
+function togglePais(p) {
+  var activos = 0;
+  if (seleccion.sv) activos++;
+  if (seleccion.gt) activos++;
+  if (seleccion.hn) activos++;
+  // No permitir dejar cero países activos
+  if (activos === 1 && seleccion[p]) return;
+  seleccion[p] = !seleccion[p];
+  actualizarBotones();
+  recalc();
+}
+
+function toggleTodos() {
+  seleccion.sv = true;
+  seleccion.gt = true;
+  seleccion.hn = true;
+  actualizarBotones();
+  recalc();
+}
+
+function actualizarBotones() {
+  var todos = seleccion.sv && seleccion.gt && seleccion.hn;
+  var pfAll = document.getElementById('pfAll');
+  var pfSV  = document.getElementById('pfSV');
+  var pfGT  = document.getElementById('pfGT');
+  var pfHN  = document.getElementById('pfHN');
+  if (!pfAll || !pfSV || !pfGT || !pfHN) return;
+  // Todos
+  if (todos) pfAll.classList.add('on'); else pfAll.classList.remove('on');
+  // Individuales — aplicar directamente sin toggle
+  if (seleccion.sv) pfSV.classList.add('on'); else pfSV.classList.remove('on');
+  if (seleccion.gt) pfGT.classList.add('on'); else pfGT.classList.remove('on');
+  if (seleccion.hn) pfHN.classList.add('on'); else pfHN.classList.remove('on');
+}
+
+// Compatibilidad con código que usa paisActivo
+Object.defineProperty(window, 'paisActivo', {
+  get: function() {
+    const keys = Object.keys(seleccion).filter(k => seleccion[k]);
+    if (keys.length === 3) return 'all';
+    if (keys.length === 1) return keys[0];
+    return 'multi';
+  }
+});
+
+// ── CHART.JS ──────────────────────────────────────────────
+const COLORS = {sv:'#4fc3f7', gt:'#81c784', hn:'#ffb74d'};
+
+function anotRef(valor, label, color='rgba(201,168,76,.5)') {
+  return {
+    type:'line', data:{labels:ANIOS,
+      datasets:[{data:Array(31).fill(valor), borderColor:color, borderWidth:1,
+        borderDash:[3,3], pointRadius:0, label:label}]
+    }
+  };
+}
+
+function buildCfg(datasets, yLabel, refVal, refLabel) {
+  return {
+    type:'line',
+    data:{labels:ANIOS, datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{duration:350},
+      interaction:{mode:'index', intersect:false},
+      events:['click'],
+      plugins:{
+        legend:{display:true, position:'bottom',
+          labels:{color:'rgba(232,228,220,.55)', font:{family:'DM Mono',size:10}, boxWidth:18, padding:10,
+            filter: item => {
+            var t = item.text || '';
+            // Ocultar líneas de escenario duplicadas y auxiliares
+            if (t.includes('_shade') || t.includes('Ref ')) return false;
+            // Ocultar las versiones "escenario—escenario" (la segunda línea punteada del escenario)
+            if (t.match(/escenario.*escenario/)) return false;
+            // Ocultar líneas Holt base cuando hay escenario activo (reducir ruido)
+            return true;
+          }
+          }
+        },
+        tooltip:{
+          backgroundColor:'rgba(10,14,20,.95)', borderColor:'rgba(201,168,76,.25)', borderWidth:1,
+          titleColor:'#c9a84c', bodyColor:'rgba(232,228,220,.75)',
+          titleFont:{family:'DM Mono',size:11}, bodyFont:{family:'DM Mono',size:10},
+          padding:10, callbacks:{
+            title: items => 'Año: '+items[0].label,
+            label: item => ' '+item.dataset.label+': '+item.raw
+          }
+        },
+        annotation: {
+          annotations: refVal ? {
+            refLine: {
+              type:'line', yMin:refVal, yMax:refVal,
+              borderColor:'rgba(192,57,43,.5)', borderWidth:1, borderDash:[4,4],
+              label:{content:refLabel||'Referencia', display:true,
+                backgroundColor:'rgba(192,57,43,.15)', color:'#ef9a9a',
+                font:{size:10, family:'DM Mono'}, position:'end', padding:3}
+            }
+          } : {}
+        }
+      },
+      scales:{
+        x:{grid:{color:'rgba(255,255,255,.03)'},ticks:{color:'rgba(232,228,220,.35)',font:{family:'DM Mono',size:9},maxTicksLimit:8}},
+        y:{grid:{color:'rgba(255,255,255,.03)'},ticks:{color:'rgba(232,228,220,.35)',font:{family:'DM Mono',size:9}},
+           title:{display:true, text:yLabel, color:'rgba(232,228,220,.25)', font:{family:'DM Sans',size:9}}}
+      }
+    }
+  };
+}
+
+// Dataset helper con visibilidad por filtro de país
+function mkDs(label, obs, proj, color, hidden, isScen, dashed) {
+  hidden = hidden || false; isScen = isScen || false; dashed = dashed || false;
+  var scenColor = isScen ? color : color;
+  var projLabel = isScen ? '' : label + ' — Holt';  // escenario sin label en leyenda
+  return [
+    {label:label, data:[...obs,...Array(8).fill(null)], borderColor:color, backgroundColor:'transparent',
+     borderWidth:2.2, hidden:hidden,
+     pointRadius:function(c){return c.dataIndex===22?4:0;}, pointBackgroundColor:color, tension:.3},
+    {label:projLabel, data:[...Array(22).fill(null),obs[22],...proj],
+     borderColor:isScen?color:color, backgroundColor:'transparent',
+     borderWidth:isScen?2.8:1.8, borderDash:isScen?[6,3]:[4,4], hidden:hidden,
+     pointRadius:function(c){return c.dataIndex===30?4:0;}, pointBackgroundColor:color, tension:.3}
+  ];
+}
+
+let chartIE, chartIPD;
+
+function initCharts() {
+  // IE con IE Mujeres SV
+  const dsIE = [
+    ...mkDs('El Salvador', IE_OBS.sv, IE_HOLT.sv, COLORS.sv),
+    ...mkDs('Guatemala',   IE_OBS.gt, IE_HOLT.gt, COLORS.gt),
+    ...mkDs('Honduras',    IE_OBS.hn, IE_HOLT.hn, COLORS.hn),
+    ...mkDs('IE Mujeres SV', IE_MUJ_SV_OBS_REAL, IE_MUJ_SV_HOLT, '#ce93d8', false, false, true),
+  ];
+  const cfgIE = buildCfg(dsIE, 'IE (mayores 60 / 100 niños 0-14)', 50, 'Zona de alerta IE=50');
+  chartIE = new Chart(document.getElementById('chartIE'), cfgIE);
+
+  const dsIPD = [
+    ...mkDs('El Salvador', IPD_OBS.sv, IPD_HOLT.sv, COLORS.sv),
+    ...mkDs('Guatemala',   IPD_OBS.gt, IPD_HOLT.gt, COLORS.gt),
+    ...mkDs('Honduras',    IPD_OBS.hn, IPD_HOLT.hn, COLORS.hn),
+  ];
+  const cfgIPD = buildCfg(dsIPD, 'IPD (dep. 65+ / TGF)', 8, 'Zona crítica IPD=8');
+  chartIPD = new Chart(document.getElementById('chartIPD'), cfgIPD);
+}
+
+// ── PRESETS ───────────────────────────────────────────────
+const PRESETS = {
+  base:    {fec:0,  mig:0,  cob:0},
+  presion: {fec:-20, mig:30, cob:-10},
+  suavizado: {fec:15, mig:-30, cob:10}
+};
+function preset(name) {
+  const p = PRESETS[name];
+  document.getElementById('slFec').value = p.fec;
+  document.getElementById('slMig').value = p.mig;
+  document.getElementById('slCob').value = p.cob;
+  ['btnBase','btnPres','btnSuz'].forEach(id=>document.getElementById(id).className='pbtn');
+  const clsMap = {base:'act-base',presion:'act-pres',alivio:'act-suz'};
+  const btnMap = {base:'btnBase',presion:'btnPres',alivio:'btnSuz'};
+  document.getElementById(btnMap[name]).classList.add(clsMap[name]);
+  const badge = document.getElementById('scenBadge');
+  badge.className = 'badge badge-'+name;
+  badge.querySelector('.dot-live').className = 'dot-live dot-'+(name==='base'?'gold':name==='presion'?'rust':'green');
+  document.getElementById('scenLabel').textContent = name==='base'?'Escenario base':name==='presion'?'Presión máxima (crítico)':'Escenario suavizado';
+  recalc();
+}
+
+// ── RECALCULO ─────────────────────────────────────────────
+function recalc() {
+  const fec = +document.getElementById('slFec').value;
+  const scenLbl2 = (fec===0 && +document.getElementById('slMig').value===0) ? 'base'
+    : (fec < 0 || +document.getElementById('slMig').value > 0) ? 'crítico' : 'suavizado';
+  const mig = +document.getElementById('slMig').value;
+  const cob = +document.getElementById('slCob').value;
+
+  document.getElementById('vFec').textContent = (fec>=0?'+':'')+fec+'%';
+  document.getElementById('vMig').textContent = (mig>=0?'+':'')+mig+'%';
+  document.getElementById('vCob').textContent = (cob>=0?'+':'')+cob+' pp';
+
+  const factFec = 1 + fec/100;
+  const isBase = (fec===0 && mig===0 && cob===0);
+
+  // Escenario IE e IPD
+  const ieScen = {
+    sv: +(BASE_IE.sv * (1/factFec) * (1 + mig*0.008)).toFixed(2),
+    gt: +(BASE_IE.gt * (1/factFec) * (1 + mig*0.004)).toFixed(2),
+    hn: +(BASE_IE.hn * (1/factFec) * (1 + mig*0.002)).toFixed(2)
+  };
+  const ipdScen = {
+    sv: +(BASE_IPD.sv * (1/factFec)).toFixed(3),
+    gt: +(BASE_IPD.gt * (1/factFec)).toFixed(3),
+    hn: +(BASE_IPD.hn * (1/factFec)).toFixed(3)
+  };
+  const ieS = {
+    sv: Array.from({length:8},(_,i)=>+((IE_OBS.sv[22]+(ieScen.sv-IE_OBS.sv[22])*(i+1)/8)).toFixed(2)),
+    gt: Array.from({length:8},(_,i)=>+((IE_OBS.gt[22]+(ieScen.gt-IE_OBS.gt[22])*(i+1)/8)).toFixed(2)),
+    hn: Array.from({length:8},(_,i)=>+((IE_OBS.hn[22]+(ieScen.hn-IE_OBS.hn[22])*(i+1)/8)).toFixed(2))
+  };
+  const ipdS = {
+    sv: Array.from({length:8},(_,i)=>+((IPD_OBS.sv[22]+(ipdScen.sv-IPD_OBS.sv[22])*(i+1)/8)).toFixed(3)),
+    gt: Array.from({length:8},(_,i)=>+((IPD_OBS.gt[22]+(ipdScen.gt-IPD_OBS.gt[22])*(i+1)/8)).toFixed(3)),
+    hn: Array.from({length:8},(_,i)=>+((IPD_OBS.hn[22]+(ipdScen.hn-IPD_OBS.hn[22])*(i+1)/8)).toFixed(3))
+  };
+
+  // IE Mujeres SV escenario
+  const ieMujScen = +(BASE_IE.sv * 1.29 * (1/factFec) * (1 + mig*0.009)).toFixed(2); // brecha estructural ~29% mayor
+  const ieMujS = Array.from({length:8},(_,i)=>+((IE_MUJ_SV_OBS_REAL[22]+(ieMujScen-IE_MUJ_SV_OBS_REAL[22])*(i+1)/8)).toFixed(2));
+
+  // ── Filtro de país ──
+  const sv = seleccion.sv;
+  const gt = seleccion.gt;
+  const hn = seleccion.hn;
+
+  // ── Datasets IE ──
+  const dsIE_new = [
+    ...mkDs('El Salvador', IE_OBS.sv, IE_HOLT.sv, COLORS.sv, !sv),
+    ...mkDs('Guatemala',   IE_OBS.gt, IE_HOLT.gt, COLORS.gt, !gt),
+    ...mkDs('Honduras',    IE_OBS.hn, IE_HOLT.hn, COLORS.hn, !hn),
+    ...mkDs('IE Mujeres SV', IE_MUJ_SV_OBS_REAL, isBase?IE_MUJ_SV_HOLT:ieMujS, '#ce93d8', !sv || !mostrarMujeres),
+    ...(isBase ? [] : [
+      ...mkDs('SV — ' + scenLbl2, IE_OBS.sv, ieS.sv, '#ef9a9a', !sv, true),
+      ...mkDs('GT — ' + scenLbl2, IE_OBS.gt, ieS.gt, '#c8e6c9', !gt, true),
+      ...mkDs('HN — ' + scenLbl2, IE_OBS.hn, ieS.hn, '#ffe0b2', !hn, true),
+    ])
+  ];
+  chartIE.data.datasets = dsIE_new;
+  chartIE.update();
+
+  // ── Datasets IPD ──
+  const dsIPD_new = [
+    ...mkDs('El Salvador', IPD_OBS.sv, IPD_HOLT.sv, COLORS.sv, !sv),
+    ...mkDs('Guatemala',   IPD_OBS.gt, IPD_HOLT.gt, COLORS.gt, !gt),
+    ...mkDs('Honduras',    IPD_OBS.hn, IPD_HOLT.hn, COLORS.hn, !hn),
+    ...(isBase ? [] : [
+      ...mkDs('SV — ' + scenLbl2, IPD_OBS.sv, ipdS.sv, '#ef9a9a', !sv, true),
+      ...mkDs('GT — ' + scenLbl2, IPD_OBS.gt, ipdS.gt, '#c8e6c9', !gt, true),
+      ...mkDs('HN — ' + scenLbl2, IPD_OBS.hn, ipdS.hn, '#ffe0b2', !hn, true),
+    ])
+  ];
+  chartIPD.data.datasets = dsIPD_new;
+  chartIPD.update();
+
+  // Tags escenario
+  const sn = isBase ? 'Base' : 'Escenario activo';
+  document.getElementById('tagIE').textContent = sn;
+  document.getElementById('tagIPD').textContent = sn;
+  document.getElementById('tagPEA').textContent = sn;
+
+  const ie2030  = isBase ? BASE_IE  : ieScen;
+  const ipd2030 = isBase ? BASE_IPD : ipdScen;
+
+  // KPIs
+  ['sv','gt','hn'].forEach(p => {
+    document.getElementById('kIE_'+p).textContent  = ie2030[p].toFixed(1);
+    document.getElementById('kIPD_'+p).textContent = ipd2030[p].toFixed(2);
+    const dIE  = ie2030[p]  - BASE_IE[p];
+    const dIPD = ipd2030[p] - BASE_IPD[p];
+    const dIEEl  = document.getElementById('dIE_'+p);
+    const dIPDEl = document.getElementById('dIPD_'+p);
+    if (!isBase) {
+      dIEEl.textContent  = (dIE>=0?'▲ +':'▼ ')+Math.abs(dIE).toFixed(1);
+      dIEEl.className    = 'kpi-delta '+(dIE>0.05?'up':dIE<-0.05?'dn':'eq');
+      dIPDEl.textContent = (dIPD>=0?'▲ +':'▼ ')+Math.abs(dIPD).toFixed(2);
+      dIPDEl.className   = 'kpi-delta '+(dIPD>0.01?'up':dIPD<-0.01?'dn':'eq');
+    } else {
+      dIEEl.textContent=''; dIPDEl.textContent='';
+    }
+  });
+
+  // ── Insights ricos por pais, combinacion y escenario ───────────────────
+  var INFO = {
+    sv: { lbl:'El Salvador', col:'var(--sv)', hex:'#4fc3f7',
+          ie22:43.8, ie00:18.56, ipd22:6.62, ipd00:2.606,
+          cob:33, razon:'5.3:1', cot:'970,242', pen:'182,483', fuente:'ISSS nov.2022',
+          contexto:'Pais con mayor velocidad de envejecimiento del TN. TGF de 1.71 en 2022, por debajo del nivel de reemplazo (2.1). Migracion neta negativa: -23,934 personas en 2025.' },
+    gt: { lbl:'Guatemala',   col:'var(--gt)', hex:'#81c784',
+          ie22:21.1, ie00:12.16, ipd22:3.15, ipd00:1.556,
+          cob:22.1, razon:'7.6:1', cot:'1,742,810', pen:'228,176', fuente:'IGSS dic.2025',
+          contexto:'Mayor poblacion del TN y economia mas grande. TGF de 2.34 en 2022, aun sobre el nivel de reemplazo. Ventana de 8-12 anios antes de alcanzar los niveles actuales de El Salvador.' },
+    hn: { lbl:'Honduras',    col:'var(--hn)', hex:'#ffb74d',
+          ie22:20.7, ie00:10.39, ipd22:2.56, ipd00:1.277,
+          cob:14.65, razon:'~10:1', cot:'892,325', pen:'~90,000', fuente:'IHSS 2024',
+          contexto:'Cobertura previsional mas baja del TN (14.65%), pero razon cotizantes/pensionado mas alta (~10:1). La ventana de oportunidad es la mas amplia del trio: actuar ahora tiene el mayor retorno institucional.' }
+  };
+  var scenLbl = isBase ? 'Inercial' : (fec < 0 || mig > 0) ? 'Critico' : 'Suavizado';
+  var mostrar = ['sv','gt','hn'].filter(function(p){ return seleccion[p]; });
+
+  function mkCard(cls, val, titulo, detalle, pd) {
+    var d = document.createElement('div');
+    d.className = 'ins ' + cls;
+    if (pd) { d.style.cursor = 'pointer'; d.title = 'Clic para mas detalle'; }
+    d.innerHTML = '<span class="ins-val">' + val + '</span>'
+      + '<span class="ins-lbl"><strong>' + titulo + '</strong><br>' + detalle + '</span>';
+    if (pd) d.addEventListener('click', function(){ mostrarPanel(pd); });
+    return d;
+  }
+
+  // ── TARJETAS IE ──────────────────────────────────────────────────────────
+  var cIE = document.getElementById('insIE');
+  cIE.innerHTML = '';
+
+  // Tarjeta principal por cada pais seleccionado
+  mostrar.forEach(function(p) {
+    var inf = INFO[p]; var val = ie2030[p];
+    var varPct = (((val-inf.ie00)/inf.ie00)*100).toFixed(0);
+    var dBase  = (parseFloat((val-BASE_IE[p]).toFixed(1)));
+    var cls = val>=50 ? 'red' : val>=35 ? '' : 'green';
+    var det, pd;
+    if (isBase) {
+      det = 'Valor 2022: ' + inf.ie22 + '. Crecimiento 2000-2030: +' + varPct + '%. Razon previsional: ' + inf.razon + '.';
+      pd = { tag:'Escenario Inercial — IE ' + inf.lbl,
+        title: inf.lbl + ' — IE ' + val.toFixed(1) + ' en 2030',
+        body: 'Por cada 100 ninos de 0-14 anios existen <strong>' + val.toFixed(0) + ' adultos mayores de 60</strong>. En 2000 eran ' + inf.ie00 + '.'
+          + '<div class="ctx-stat"><span>IE 2000</span><span>' + inf.ie00 + '</span></div>'
+          + '<div class="ctx-stat"><span>IE 2022</span><span style="color:'+inf.col+'">' + inf.ie22 + '</span></div>'
+          + '<div class="ctx-stat"><span>IE 2030 proyectado</span><span style="color:'+inf.col+'">' + val.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Crecimiento 2000-2030</span><span>+' + varPct + '%</span></div>'
+          + '<div class="ctx-stat"><span>Razon previsional</span><span style="color:'+(p==='sv'?'#ef9a9a':inf.col)+'">' + inf.razon + '</span></div>'
+          + '<div class="ctx-stat"><span>Cobertura PEA</span><span>' + inf.cob + '%</span></div>'
+          + '<div class="ctx-stat"><span>Contexto</span><span style="font-size:.65rem">' + inf.contexto + '</span></div>'
+      };
+    } else if (fec < 0 || mig > 0) {
+      det = 'Escenario critico: +' + dBase + ' pts sobre base. TGF -' + Math.abs(fec) + '%, emigracion +' + mig + '%.';
+      pd = { tag:'Escenario Critico — IE ' + inf.lbl,
+        title: inf.lbl + ' bajo presion: IE ' + val.toFixed(1),
+        body: 'La caida de fecundidad reduce la poblacion 0-14 (denominador del IE) mientras la mayor emigracion contrae la base activa futura.'
+          + '<div class="ctx-stat"><span>IE base 2030</span><span>' + BASE_IE[p].toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>IE critico 2030</span><span style="color:#ef9a9a">' + val.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Incremento sobre base</span><span style="color:#ef9a9a">+' + dBase + ' pts</span></div>'
+          + '<div class="ctx-stat"><span>TGF proyectada</span><span>' + (TGF_BASE[p]*(1+fec/100)).toFixed(3) + '</span></div>'
+          + (val>=50?'<div class="ctx-stat"><span>Zona alerta IE=50</span><span style="color:#ef9a9a">SUPERADA</span></div>':'')
+      };
+    } else {
+      det = 'Escenario suavizado: ' + (dBase>=0?'+':'') + dBase + ' pts vs base. TGF +' + fec + '%, emigracion -' + Math.abs(mig) + '%.';
+      pd = { tag:'Escenario Suavizado — IE ' + inf.lbl,
+        title: inf.lbl + ' con moderacion: IE ' + val.toFixed(1),
+        body: 'La moderacion retiene cohortes jovenes y estabiliza el denominador del IE, comprimiendo la brecha de envejecimiento.'
+          + '<div class="ctx-stat"><span>IE base 2030</span><span>' + BASE_IE[p].toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>IE suavizado 2030</span><span style="color:#a5d6a7">' + val.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Reduccion lograda</span><span style="color:#a5d6a7">' + Math.abs(dBase) + ' pts</span></div>'
+          + '<div class="ctx-stat"><span>Margen actuarial ganado</span><span style="color:#a5d6a7">~4-6 anios</span></div>'
+          + (p!=='sv'?'<div class="ctx-stat"><span>Ventana institucional</span><span style="color:#a5d6a7">8-12 anios</span></div>':'')
+      };
+    }
+    cIE.appendChild(mkCard(cls, val.toFixed(1), inf.lbl + ' — IE 2030', det, pd));
+  });
+
+  // ── Tarjetas adicionales según COMBINACIÓN de países ────────────────────
+
+  if (mostrar.length === 1) {
+    // === UN SOLO PAÍS: mostrar 2 tarjetas adicionales relevantes para ese país ===
+    var p1 = mostrar[0]; var inf1 = INFO[p1]; var val1 = ie2030[p1];
+
+    // Tarjeta 2: comparativa con el promedio TN
+    var avgOtros = p1==='sv' ? (ie2030.gt+ie2030.hn)/2
+                 : p1==='gt' ? (ie2030.sv+ie2030.hn)/2
+                 : (ie2030.sv+ie2030.gt)/2;
+    var nombreOtros = p1==='sv' ? 'Guatemala y Honduras' : p1==='gt' ? 'El Salvador y Honduras' : 'El Salvador y Guatemala';
+    var ratioVsOtros = (val1/avgOtros).toFixed(1);
+    var diffVsOtros = (val1 - avgOtros).toFixed(1);
+    var clsComp = p1==='sv' ? 'red' : 'green';
+    cIE.appendChild(mkCard(clsComp,
+      (parseFloat(diffVsOtros)>0?'+':'')+diffVsOtros+' pts',
+      'Diferencia IE vs. promedio del resto del TN',
+      inf1.lbl + ' vs promedio de ' + nombreOtros + ' (' + avgOtros.toFixed(1) + '): diferencia de ' + (parseFloat(diffVsOtros)>0?'+':'')+diffVsOtros+' pts en este escenario.',
+      { tag:'Posicion relativa en el TN — ' + inf1.lbl,
+        title: inf1.lbl + ': posicion relativa frente al TN',
+        body: 'La brecha entre ' + inf1.lbl + ' y el promedio del resto del TN es un indicador de si este pais necesita politicas propias o puede beneficiarse de marcos regionales compartidos.'
+          + '<div class="ctx-stat"><span>IE ' + inf1.lbl + ' 2030</span><span style="color:'+inf1.col+'">' + val1.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Promedio otros 2 paises</span><span>' + avgOtros.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Diferencia absoluta</span><span style="color:'+(parseFloat(diffVsOtros)>0?'#ef9a9a':'#a5d6a7')+'">'+(parseFloat(diffVsOtros)>0?'+':'')+diffVsOtros+' pts</span></div>'
+          + '<div class="ctx-stat"><span>Razon relativa</span><span>'+ratioVsOtros+'x el promedio TN</span></div>'
+          + '<div class="ctx-stat"><span>Implicacion</span><span>'+(p1==='sv'?'Requiere politicas de mayor intensidad y anticipacion':'Puede beneficiarse de marcos regionales compartidos')+'</span></div>'
+      }
+    ));
+
+    // Tarjeta 3: trayectoria y contexto especifico del pais
+    var varPct1 = (((val1-inf1.ie00)/inf1.ie00)*100).toFixed(0);
+    var clsTray = val1>=50 ? 'red' : 'green';
+    var detTray, pdTray;
+    if (p1 === 'sv') {
+      detTray = 'IE se multiplica ' + (val1/inf1.ie00).toFixed(1) + 'x en 30 anios. Sin precedente en la region centroamericana.';
+      pdTray = { tag:'Trayectoria estructural — El Salvador',
+        title: 'Por que El Salvador lidera el envejecimiento del TN',
+        body: 'La transicion demografica de El Salvador fue mas temprana y acelerada: la TGF cayo de ~4.5 en 1990 a 1.71 en 2022, por debajo del nivel de reemplazo. La emigracion selectiva de jovenes amplifica el efecto.'
+          + '<div class="ctx-stat"><span>TGF 2022</span><span style="color:#ef9a9a">1.71 (bajo reemplazo 2.1)</span></div>'
+          + '<div class="ctx-stat"><span>Migracion neta 2025</span><span style="color:#ef9a9a">-23,934 personas</span></div>'
+          + '<div class="ctx-stat"><span>IE en 2000</span><span>' + inf1.ie00 + '</span></div>'
+          + '<div class="ctx-stat"><span>IE en 2030</span><span style="color:#ef9a9a">' + val1.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Multiplicacion</span><span>' + (val1/inf1.ie00).toFixed(1) + 'x en 30 anios</span></div>'
+      };
+    } else if (p1 === 'gt') {
+      detTray = 'Guatemala tiene la TGF mas alta del TN (2.34 en 2022). Su ventana de oportunidad para actuar antes de alcanzar niveles criticos es de 8-12 anios.';
+      pdTray = { tag:'Trayectoria y ventana — Guatemala',
+        title: 'Guatemala: el margen mas amplio del TN, por ahora',
+        body: 'Con TGF aun sobre el nivel de reemplazo y una razon previsional de 7.6:1, Guatemala tiene el mejor punto de partida institucional del TN. Pero el IPD crece y la ventana se cierra.'
+          + '<div class="ctx-stat"><span>TGF 2022</span><span style="color:#81c784">2.34 (sobre reemplazo)</span></div>'
+          + '<div class="ctx-stat"><span>IE 2022</span><span>' + inf1.ie22 + '</span></div>'
+          + '<div class="ctx-stat"><span>IE 2030</span><span style="color:#81c784">' + val1.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon previsional (IGSS 2025)</span><span style="color:#81c784">7.6:1</span></div>'
+          + '<div class="ctx-stat"><span>Cotizantes activos</span><span>1,742,810</span></div>'
+          + '<div class="ctx-stat"><span>Ventana institucional</span><span style="color:#a5d6a7">8-12 anios</span></div>'
+      };
+    } else {
+      detTray = 'Honduras tiene la cobertura previsional mas baja del TN (14.65%) pero la razon cotizantes/pensionado mas alta (~10:1). La mayoria envejece fuera del sistema formal.';
+      pdTray = { tag:'Trayectoria y paradoja — Honduras',
+        title: 'Honduras: la paradoja de baja cobertura y alta razon previsional',
+        body: 'La alta razon cotizantes/pensionado no refleja un sistema robusto sino uno con muy baja cobertura: la mayoria de adultos mayores simplemente no acceden al sistema, lo que traslada la carga a las familias.'
+          + '<div class="ctx-stat"><span>TGF 2022</span><span style="color:#ffb74d">2.52 (sobre reemplazo)</span></div>'
+          + '<div class="ctx-stat"><span>IE 2022</span><span>' + inf1.ie22 + '</span></div>'
+          + '<div class="ctx-stat"><span>IE 2030</span><span style="color:#ffb74d">' + val1.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon previsional (IHSS 2024)</span><span style="color:#a5d6a7">~10:1</span></div>'
+          + '<div class="ctx-stat"><span>Cobertura PEA</span><span style="color:#ef9a9a">14.65% (mas baja TN)</span></div>'
+          + '<div class="ctx-stat"><span>Implicacion</span><span>Vejez sin cobertura = carga familiar</span></div>'
+      };
+    }
+    cIE.appendChild(mkCard(clsTray, '+'+varPct1+'%', 'Crecimiento acumulado IE 2000-2030 — '+inf1.lbl, detTray, pdTray));
+
+  } else if (mostrar.length === 2) {
+    // === DOS PAÍSES: tarjeta comparativa entre los dos ===
+    var p2a = mostrar[0]; var p2b = mostrar[1];
+    var v2a = ie2030[p2a]; var v2b = ie2030[p2b];
+    var mayor = v2a > v2b ? p2a : p2b;
+    var menor = v2a > v2b ? p2b : p2a;
+    var brecha2 = Math.abs(v2a - v2b).toFixed(1);
+    cIE.appendChild(mkCard('',
+      brecha2 + ' pts',
+      'Brecha IE entre ' + INFO[p2a].lbl + ' y ' + INFO[p2b].lbl,
+      INFO[mayor].lbl + ' (' + ie2030[mayor].toFixed(1) + ') supera a ' + INFO[menor].lbl + ' (' + ie2030[menor].toFixed(1) + ') en ' + brecha2 + ' pts en este escenario. Clic para analisis.',
+      { tag:'Comparacion entre paises seleccionados',
+        title: INFO[p2a].lbl + ' vs ' + INFO[p2b].lbl + ' — IE 2030',
+        body: 'Comparacion directa entre los dos paises seleccionados en el escenario ' + scenLbl + '.'
+          + '<div class="ctx-stat"><span>' + INFO[p2a].lbl + ' IE 2030</span><span style="color:'+INFO[p2a].col+'">' + v2a.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>' + INFO[p2b].lbl + ' IE 2030</span><span style="color:'+INFO[p2b].col+'">' + v2b.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Brecha</span><span>' + brecha2 + ' pts</span></div>'
+          + '<div class="ctx-stat"><span>Razon previsional ' + INFO[p2a].lbl + '</span><span>' + INFO[p2a].razon + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon previsional ' + INFO[p2b].lbl + '</span><span>' + INFO[p2b].razon + '</span></div>'
+      }
+    ));
+
+  } else {
+    // === TRES PAÍSES: brecha regional + feminizacion ===
+    var ieVals = mostrar.map(function(p){ return ie2030[p]; });
+    var ieMax = Math.max.apply(null,ieVals); var ieMin = Math.min.apply(null,ieVals);
+    var pMax = mostrar[ieVals.indexOf(ieMax)]; var pMin = mostrar[ieVals.indexOf(ieMin)];
+    var rango3 = (ieMax-ieMin).toFixed(1);
+    var ratio3 = (ie2030.sv / ((ie2030.gt+ie2030.hn)/2)).toFixed(1);
+    cIE.appendChild(mkCard('',
+      ratio3 + 'x',
+      'Brecha regional — El Salvador vs. promedio GT+HN',
+      'El Salvador supera ' + ratio3 + ' veces el promedio de Guatemala y Honduras. Rango absoluto: ' + rango3 + ' pts. Clic para analisis de convergencia.',
+      { tag:'Convergencia relativa y divergencia absoluta',
+        title: 'El TN converge relativamente pero diverge en terminos absolutos',
+        body: 'El CV% del IE desciende (los paises se parecen mas en proporcion), pero el rango absoluto crece (en unidades del indice El Salvador se aleja). Ambos fenomenos ocurren simultaneamente.'
+          + '<div class="ctx-stat"><span>IE El Salvador 2030</span><span style="color:var(--sv)">' + ie2030.sv.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>IE Guatemala 2030</span><span style="color:var(--gt)">' + ie2030.gt.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>IE Honduras 2030</span><span style="color:var(--hn)">' + ie2030.hn.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Rango absoluto 2030</span><span style="color:#ef9a9a">' + rango3 + ' pts</span></div>'
+          + '<div class="ctx-stat"><span>Rango en 2000</span><span>~8 pts</span></div>'
+          + '<div class="ctx-stat"><span>Implicacion</span><span>Respuestas diferenciadas por pais son necesarias</span></div>'
+      }
+    ));
+  }
+
+  // Feminizacion (siempre que SV este activo)
+  if (seleccion.sv) {
+    var ieMuj = isBase ? 68.4 : +(ie2030.sv*1.29).toFixed(1);
+    var bFem = (ieMuj - ie2030.sv).toFixed(1);
+    cIE.appendChild(mkCard('fem', ieMuj.toFixed(1), 'IE Mujeres — El Salvador 2030',
+      'Brecha feminizacion: +' + bFem + ' pts sobre IE general. Mujeres = mas envejecidas y mas cuidadoras. Clic.',
+      { tag:'Feminizacion del envejecimiento',
+        title: 'IE Mujeres El Salvador: ' + ieMuj.toFixed(1) + ' en 2030',
+        body: 'Las mujeres envejecen estructuralmente mas rapido y son simultaneamente las principales cuidadoras informales del TN. Esto configura la triple carga documentada en el marco teorico de esta investigacion.'
+          + '<div class="ctx-stat"><span>IE general SV 2030</span><span>' + ie2030.sv.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>IE mujeres SV 2030</span><span style="color:#ce93d8">' + ieMuj.toFixed(1) + '</span></div>'
+          + '<div class="ctx-stat"><span>Brecha feminizacion</span><span style="color:#ce93d8">+' + bFem + ' pts</span></div>'
+          + '<div class="ctx-stat"><span>Cuidado no remunerado</span><span>35.2 h/sem (CEPAL-OIG 2025)</span></div>'
+          + '<div class="ctx-stat"><span>Triple carga</span><span>Vejez + cuidado + exclusion previsional</span></div>'
+      }
+    ));
+  }
+
+  // ── TARJETAS IPD ─────────────────────────────────────────────────────────
+  var cIPD = document.getElementById('insIPD');
+  cIPD.innerHTML = '';
+
+  // Tarjeta principal por pais
+  mostrar.forEach(function(p) {
+    var inf = INFO[p]; var val = ipd2030[p];
+    var varPct = (((val-inf.ipd00)/inf.ipd00)*100).toFixed(0);
+    var dBase  = parseFloat((val-BASE_IPD[p]).toFixed(2));
+    var cls = val>=7 ? 'red' : val>=3.5 ? '' : 'green';
+    var det, pd;
+    if (isBase) {
+      det = 'Por cada hijo esperado: ' + val.toFixed(2) + ' adultos mayores dependientes. Razon previsional: ' + inf.razon + ' (' + inf.fuente + ').';
+      pd = { tag:'IPD Inercial — ' + inf.lbl,
+        title: inf.lbl + ' — IPD ' + val.toFixed(2) + ' en 2030',
+        body: 'El IPD mide cuantos adultos mayores dependientes coexisten por cada nacimiento esperado. Cuando sube, el sistema acumula mas beneficiarios futuros por cada cotizante potencial que nace.'
+          + '<div class="ctx-stat"><span>IPD 2000</span><span>' + inf.ipd00 + '</span></div>'
+          + '<div class="ctx-stat"><span>IPD 2022</span><span style="color:'+inf.col+'">' + inf.ipd22 + '</span></div>'
+          + '<div class="ctx-stat"><span>IPD 2030</span><span style="color:'+inf.col+'">' + val.toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>Cotizantes activos</span><span>' + inf.cot + '</span></div>'
+          + '<div class="ctx-stat"><span>Pensionados</span><span>' + inf.pen + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon cot/pens</span><span style="color:'+(p==='sv'?'#ef9a9a':inf.col)+'">' + inf.razon + '</span></div>'
+      };
+    } else if (fec < 0 || mig > 0) {
+      det = 'Escenario critico: +' + Math.abs(dBase) + ' sobre base. TGF baja a ' + (TGF_BASE[p]*(1+fec/100)).toFixed(3) + ', amplificando el indice.';
+      pd = { tag:'IPD Critico — ' + inf.lbl,
+        title: inf.lbl + ': IPD ' + val.toFixed(2) + ' bajo presion',
+        body: 'Cuando la TGF cae, el denominador del IPD se reduce, elevando el indice aunque la poblacion mayor no cambie.'
+          + '<div class="ctx-stat"><span>IPD base 2030</span><span>' + BASE_IPD[p].toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>IPD critico 2030</span><span style="color:#ef9a9a">' + val.toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>Incremento</span><span style="color:#ef9a9a">+' + Math.abs(dBase) + '</span></div>'
+          + '<div class="ctx-stat"><span>TGF bajo este escenario</span><span>' + (TGF_BASE[p]*(1+fec/100)).toFixed(3) + '</span></div>'
+          + (val>=8?'<div class="ctx-stat"><span>Zona critica IPD=8</span><span style="color:#ef9a9a">SUPERADA</span></div>':'')
+      };
+    } else {
+      det = 'Escenario suavizado: ' + (dBase>=0?'+':'') + dBase + ' vs base. TGF a ' + (TGF_BASE[p]*(1+fec/100)).toFixed(3) + '.';
+      pd = { tag:'IPD Suavizado — ' + inf.lbl,
+        title: inf.lbl + ': IPD ' + val.toFixed(2) + ' con moderacion',
+        body: 'Al estabilizar la TGF, el denominador del IPD se sostiene, comprimiendo el indice.'
+          + '<div class="ctx-stat"><span>IPD base 2030</span><span>' + BASE_IPD[p].toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>IPD suavizado 2030</span><span style="color:#a5d6a7">' + val.toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>Reduccion</span><span style="color:#a5d6a7">' + Math.abs(dBase) + '</span></div>'
+          + (p!=='sv'?'<div class="ctx-stat"><span>Ventana institucional</span><span style="color:#a5d6a7">8-12 anios</span></div>':'')
+      };
+    }
+    cIPD.appendChild(mkCard(cls, val.toFixed(2), inf.lbl + ' — IPD 2030', det, pd));
+  });
+
+  // ── Tarjetas adicionales IPD según combinación ───────────────────────────
+
+  if (mostrar.length === 1) {
+    var q = mostrar[0]; var qInf = INFO[q]; var qVal = ipd2030[q];
+    var qVarPct = (((qVal-qInf.ipd00)/qInf.ipd00)*100).toFixed(0);
+
+    // Tarjeta 2 IPD: vínculo IPD–sostenibilidad previsional para ese país
+    cIPD.appendChild(mkCard(qVal>=7?'red':'',
+      qInf.razon,
+      'Razon previsional — ' + qInf.lbl + ' (' + qInf.fuente + ')',
+      qInf.cot + ' cotizantes y ' + qInf.pen + ' pensionados. Cobertura PEA: ' + qInf.cob + '%. Clic para contexto completo.',
+      { tag:'Sostenibilidad previsional — ' + qInf.lbl,
+        title: 'Razon cotizantes/pensionado: ' + qInf.razon,
+        body: 'La razon previsional es el indicador mas directo de sostenibilidad actuarial. El IPD anticipa su deterioro antes de que los institutos lo registren.'
+          + '<div class="ctx-stat"><span>Cotizantes activos</span><span>' + qInf.cot + '</span></div>'
+          + '<div class="ctx-stat"><span>Pensionados</span><span>' + qInf.pen + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon cot/pens</span><span style="color:'+(q==='sv'?'#ef9a9a':q==='gt'?'#fff176':'#a5d6a7')+'">' + qInf.razon + '</span></div>'
+          + '<div class="ctx-stat"><span>Cobertura PEA</span><span>' + qInf.cob + '%</span></div>'
+          + '<div class="ctx-stat"><span>IPD 2022</span><span>' + qInf.ipd22 + '</span></div>'
+          + '<div class="ctx-stat"><span>IPD 2030</span><span>' + qVal.toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>Fuente</span><span>' + qInf.fuente + '</span></div>'
+      }
+    ));
+
+    // Tarjeta 3 IPD: crecimiento acumulado + interpretacion
+    cIPD.appendChild(mkCard('', '+'+qVarPct+'%',
+      'Crecimiento acumulado IPD 2000-2030 — ' + qInf.lbl,
+      'El IPD se multiplica ' + (qVal/qInf.ipd00).toFixed(1) + 'x en 30 anios. '
+      + (q==='sv'?'El salto 2000-2005 (de 2.61 a 4.26) fue el cambio mas brusco del periodo en el TN.'
+        :q==='gt'?'Guatemala mantiene TGF sobre el nivel de reemplazo, lo que modera el IPD respecto a El Salvador.'
+        :'Honduras tiene el margen actuarial mas amplio del TN, pero la cobertura previsional mas baja.'),
+      null
+    ));
+
+  } else if (mostrar.length === 2) {
+    // DOS PAÍSES IPD: comparativa
+    var r2a = mostrar[0]; var r2b = mostrar[1];
+    var vr2a = ipd2030[r2a]; var vr2b = ipd2030[r2b];
+    var brechaIPD2 = Math.abs(vr2a-vr2b).toFixed(2);
+    cIPD.appendChild(mkCard('',
+      brechaIPD2,
+      'Brecha IPD — ' + INFO[r2a].lbl + ' vs ' + INFO[r2b].lbl,
+      INFO[r2a].lbl + ' (' + vr2a.toFixed(2) + ') vs ' + INFO[r2b].lbl + ' (' + vr2b.toFixed(2) + '). Brecha: ' + brechaIPD2 + ' puntos de IPD.',
+      { tag:'Comparacion IPD entre paises seleccionados',
+        title: 'Brecha IPD: ' + INFO[r2a].lbl + ' vs ' + INFO[r2b].lbl,
+        body: 'Cuando la brecha IPD es alta, significa que un pais acumula mucho mas presion de renovacion previsional que el otro. Una respuesta regional unificada puede ser insuficiente.'
+          + '<div class="ctx-stat"><span>IPD ' + INFO[r2a].lbl + ' 2030</span><span style="color:'+INFO[r2a].col+'">' + vr2a.toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>IPD ' + INFO[r2b].lbl + ' 2030</span><span style="color:'+INFO[r2b].col+'">' + vr2b.toFixed(2) + '</span></div>'
+          + '<div class="ctx-stat"><span>Brecha IPD</span><span>' + brechaIPD2 + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon cot/pens ' + INFO[r2a].lbl + '</span><span>' + INFO[r2a].razon + '</span></div>'
+          + '<div class="ctx-stat"><span>Razon cot/pens ' + INFO[r2b].lbl + '</span><span>' + INFO[r2b].razon + '</span></div>'
+      }
+    ));
+
+  } else {
+    // TRES PAÍSES IPD: sostenibilidad comparada completa
+    var pctIPD_sv = (((ipd2030.sv-IPD_OBS.sv[0])/IPD_OBS.sv[0])*100).toFixed(0);
+    cIPD.appendChild(mkCard('red', '+'+pctIPD_sv+'%',
+      'Crecimiento acumulado IPD — El Salvador 2000-2030',
+      'El IPD de El Salvador se multiplica ' + (ipd2030.sv/IPD_OBS.sv[0]).toFixed(1) + 'x en 30 anios, el mayor crecimiento del TN.',
+      null
+    ));
+
+    cIPD.appendChild(mkCard('', '5.3:1',
+      'Razon previsional TN — El Salvador tiene la mas baja',
+      'SV: 5.3:1 (ISSS 2022) · GT: 7.6:1 (IGSS 2025) · HN: ~10:1 (IHSS 2024). El IPD anticipa el deterioro antes de que los institutos lo registren. Clic para detalle.',
+      { tag:'Sostenibilidad previsional comparada — TN',
+        title: 'Razon cotizantes/pensionado — tres paises',
+        body: 'El pais con mayor IPD (El Salvador) tiene simultaneamente la razon previsional mas baja. No es coincidencia: el IPD anticipa el deterioro actuarial.'
+          + '<div class="ctx-stat"><span>El Salvador (ISSS nov.2022)</span><span style="color:#ef9a9a">5.3:1 — 970,242 / 182,483</span></div>'
+          + '<div class="ctx-stat"><span>Guatemala (IGSS dic.2025)</span><span style="color:#81c784">7.6:1 — 1,742,810 / 228,176</span></div>'
+          + '<div class="ctx-stat"><span>Honduras (IHSS 2024)</span><span style="color:#ffb74d">~10:1 — 892,325 cotizantes</span></div>'
+          + '<div class="ctx-stat"><span>Cobertura PEA (SV/GT/HN)</span><span>33% / 22.1% / 14.65%</span></div>'
+          + '<div class="ctx-stat"><span>Implicacion central</span><span>Mayoria del TN envejece fuera del sistema formal</span></div>'
+      }
+    ));
+  }
+
+  const alertIE  = document.getElementById('alertIE');
+  const alertIPD = document.getElementById('alertIPD');
+  if (ie2030.sv >= 58) {
+    alertIE.classList.add('visible');
+    document.getElementById('alertIEval').textContent = ie2030.sv.toFixed(0);
+  } else alertIE.classList.remove('visible');
+  if (ipd2030.sv >= 8) {
+    alertIPD.classList.add('visible');
+    document.getElementById('alertIPDval').textContent = ipd2030.sv.toFixed(2);
+    document.getElementById('alertIPDcob').textContent = (COB_BASE.sv+cob).toFixed(1)+'%';
+  } else alertIPD.classList.remove('visible');
+
+  // ── Cuadro PEA ──
+  ['sv','gt','hn'].forEach(p => {
+    const base = COB_BASE[p];
+    const nueva = Math.max(0,Math.min(100,base+cob)).toFixed(1);
+    const el = document.getElementById('pea'+p.toUpperCase()+'_scen');
+    el.textContent = nueva+'%';
+    const diff = (nueva - base).toFixed(1);
+    if (Math.abs(diff) < 0.05) {
+      el.style.color = {'sv':'var(--sv)','gt':'var(--gt)','hn':'var(--hn)'}[p];
+    } else if (diff > 0) {
+      el.style.color = '#a5d6a7';
+    } else {
+      el.style.color = '#ef9a9a';
+    }
+  });
+
+  // Leyenda PEA dinámica
+  const cobDesc = cob===0 ? 'Sin cambio en cobertura. El valor del escenario coincide con el base.' :
+    cob > 0 ? `Con +${cob} pp de cobertura, más trabajadores estarían cotizando. Esto representa el escenario de alivio con reformas de formalización laboral, como el Acuerdo 1529 del IGSS o extensión del IHSS en Honduras.` :
+    `Con ${cob} pp menos de cobertura, la base cotizante se contrae. Si el IPD sube simultáneamente, el sistema enfrenta un doble deterioro: más adultos mayores y menos cotizantes por cada uno.`;
+  document.getElementById('peaLegend').innerHTML = '<strong>Lectura del escenario:</strong> ' + cobDesc;
+
+  // ── Tabla supuestos ──
+  const tgfS = {sv:(TGF_BASE.sv*factFec).toFixed(3), gt:(TGF_BASE.gt*factFec).toFixed(3), hn:(TGF_BASE.hn*factFec).toFixed(3)};
+  const migLbl = mig===0?'Sin cambio':mig>0?'Emigración +'+mig+'% sobre tendencia':'Retorno o moderación '+Math.abs(mig)+'%';
+  document.getElementById('supBody').innerHTML = `
+    <tr><td>TGF El Salvador 2030</td><td>1.707</td><td>${fec>=0?'+':''}${fec}%</td><td>${tgfS.sv}</td><td>${fec<0?'IPD sube':fec>0?'IPD baja':'Sin cambio'}</td></tr>
+    <tr><td>TGF Guatemala 2030</td><td>2.132</td><td>${fec>=0?'+':''}${fec}%</td><td>${tgfS.gt}</td><td>${fec<0?'IPD sube':fec>0?'IPD baja':'Sin cambio'}</td></tr>
+    <tr><td>TGF Honduras 2030</td><td>2.325</td><td>${fec>=0?'+':''}${fec}%</td><td>${tgfS.hn}</td><td>${fec<0?'IPD sube':fec>0?'IPD baja':'Sin cambio'}</td></tr>
+    <tr><td>Emigración neta TN 2023–2030</td><td>Tendencia ONU</td><td>${mig>=0?'+':''}${mig}%</td><td>${migLbl}</td><td>${mig>0?'IE sube':mig<0?'IE baja':'Sin cambio'}</td></tr>
+    <tr><td>Cobertura PEA El Salvador</td><td>28.4%</td><td>${cob>=0?'+':''}${cob} pp</td><td>${(28.4+cob).toFixed(1)}%</td><td>${cob<-5?'Riesgo actuarial alto':cob>5?'Mejora sostenibilidad':'Leve variación'}</td></tr>
+    <tr><td>Cobertura PEA Guatemala</td><td>18.5%</td><td>${cob>=0?'+':''}${cob} pp</td><td>${(18.5+cob).toFixed(1)}%</td><td>${cob<0?'Presión adicional':'Sin alerta'}</td></tr>
+    <tr><td>Cobertura PEA Honduras</td><td>16.3%</td><td>${cob>=0?'+':''}${cob} pp</td><td>${(16.3+cob).toFixed(1)}%</td><td>${cob<0?'Presión adicional':'Sin alerta'}</td></tr>
+  `;
+}
+
+// ── INIT ──────────────────────────────────────────────────
+initCharts();
+// ── TOOLTIP CON X — DIV OVERLAY ─────────────────────────────────────────
+// Plugin que sincroniza un div-botón X con la posición del tooltip de Chart.js
+var tooltipClosePlugin = {
+  id: 'tooltipClose',
+  afterDraw: function(chart) {
+    var tooltip = chart.tooltip;
+    var btnId = 'tcBtn_' + chart.canvas.id;
+    var btn = document.getElementById(btnId);
+    if (!btn) return;
+    if (!tooltip || tooltip.opacity === 0 ||
+        !tooltip.getActiveElements || tooltip.getActiveElements().length === 0) {
+      btn.style.display = 'none';
+      return;
+    }
+    // Posicionar el botón en la esquina superior derecha del tooltip
+    var canvasRect = chart.canvas.getBoundingClientRect();
+    var containerRect = chart.canvas.parentElement.getBoundingClientRect();
+    var offX = canvasRect.left - containerRect.left;
+    var offY = canvasRect.top  - containerRect.top;
+    var bx = offX + tooltip.x + tooltip.width - 16;
+    var by = offY + tooltip.y + 2;
+    btn.style.left    = bx + 'px';
+    btn.style.top     = by + 'px';
+    btn.style.display = 'flex';
+  }
+};
+Chart.register(tooltipClosePlugin);
+
+function attachTooltipClose(chart) {
+  // Crear el div-botón X sobre el contenedor del canvas
+  var container = chart.canvas.parentElement;
+  container.style.position = 'relative';
+  var btn = document.createElement('button');
+  btn.id = 'tcBtn_' + chart.canvas.id;
+  btn.innerHTML = '×';
+  btn.style.cssText = [
+    'position:absolute',
+    'display:none',
+    'align-items:center',
+    'justify-content:center',
+    'width:16px',
+    'height:16px',
+    'background:rgba(192,57,43,0.85)',
+    'color:#fff',
+    'border:1px solid rgba(255,255,255,0.25)',
+    'border-radius:2px',
+    'font-size:11px',
+    'font-weight:bold',
+    'cursor:pointer',
+    'z-index:50',
+    'line-height:1',
+    'padding:0',
+    'pointer-events:auto'
+  ].join(';');
+  btn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    chart.tooltip.setActiveElements([], {x:0,y:0});
+    chart.update();
+    btn.style.display = 'none';
+  });
+  container.appendChild(btn);
+}
+
+// ── PANEL EMERGENTE ──────────────────────────────────────────────────────
+function mostrarPanel(data) {
+  var panel = document.getElementById('ctxPanel');
+  var tag   = document.getElementById('ctxTag');
+  var title = document.getElementById('ctxTitle');
+  var body  = document.getElementById('ctxBody');
+  if (!panel || !tag || !title || !body) return;
+  tag.textContent   = data.tag   || '';
+  title.textContent = data.title || '';
+  body.innerHTML    = data.body  || '';
+  panel.classList.add('show');
+}
+function cerrarPanel() {
+  var panel = document.getElementById('ctxPanel');
+  if (panel) panel.classList.remove('show');
+}
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape') cerrarPanel();
+});
+document.addEventListener('click', function(e){
+  var panel = document.getElementById('ctxPanel');
+  if (!panel) return;
+  if (panel.classList.contains('show')
+      && !panel.contains(e.target)
+      && !e.target.closest('.ins')) {
+    cerrarPanel();
+  }
+});
+
+// ── PROYECCIÓN RAZÓN COTIZANTES/PENSIONADO ───────────────────────────────
+function calcRazon(ipdVal) {
+  // Por cada punto adicional de IPD sobre 6.62, la razón pierde ~0.38 cotizantes/pensionado
+  // Base verificada: IPD 6.62 → razón 5.3 (ISSS 2022)
+  return Math.max(1.0, 5.3 - 0.38 * (ipdVal - 6.62));
+}
+var ANIOS_RAZ = [];
+var RAZ_BASE  = [];
+var RAZ_CRIT  = [];
+for (var _yr = 2022; _yr <= 2040; _yr++) {
+  ANIOS_RAZ.push(_yr);
+  var _iBase, _iCrit;
+  if (_yr <= 2030) {
+    var _t = _yr - 2022;
+    _iBase = 6.622 + (7.60 - 6.622) * _t / 8;
+    _iCrit = 6.622 + (9.50 - 6.622) * _t / 8;
+  } else {
+    var _t2 = _yr - 2030;
+    _iBase = 7.60 + 0.12 * _t2;
+    _iCrit = 9.50 + 0.15 * _t2;
+  }
+  RAZ_BASE.push(parseFloat(calcRazon(_iBase).toFixed(2)));
+  RAZ_CRIT.push(parseFloat(calcRazon(_iCrit).toFixed(2)));
+}
+var anioRazon3Base = null, anioRazon3Crit = null;
+for (var _i = 0; _i < RAZ_BASE.length; _i++) {
+  if (RAZ_BASE[_i] <= 3.0 && !anioRazon3Base) anioRazon3Base = ANIOS_RAZ[_i];
+  if (RAZ_CRIT[_i] <= 3.0 && !anioRazon3Crit) anioRazon3Crit = ANIOS_RAZ[_i];
+}
+
+function initRazonChart2() {
+  var ctx = document.getElementById('chartRazon');
+  if (!ctx) return;
+  window.chartRazon = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: ANIOS_RAZ,
+      datasets: [
+        { label: 'Razón base (inercial)',
+          data: RAZ_BASE,
+          borderColor: '#4fc3f7', backgroundColor: 'transparent',
+          borderWidth: 2.5, tension: .35,
+          pointRadius: function(c){ return c.dataIndex===0||c.dataIndex===8?5:0; },
+          pointBackgroundColor: '#4fc3f7'
+        },
+        { label: 'Razón crítica (presión máxima)',
+          data: RAZ_CRIT,
+          borderColor: '#c0392b', backgroundColor: 'transparent',
+          borderWidth: 1.8, borderDash: [5,3], tension: .35, pointRadius: 0
+        },
+        { label: 'Umbral quiebra técnica 3:1',
+          data: Array(ANIOS_RAZ.length).fill(3.0),
+          borderColor: 'rgba(201,168,76,.7)', backgroundColor: 'rgba(192,57,43,.06)',
+          borderWidth: 1.5, borderDash: [3,3], pointRadius: 0,
+          fill: { target: 'end' }
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: { duration: 350 },
+      events: ['click'],
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'bottom',
+          labels: { color: 'rgba(232,228,220,.55)', font: { family:'DM Mono', size:10 },
+                    boxWidth:16, padding:8 }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(10,14,20,.95)', borderColor: 'rgba(201,168,76,.25)', borderWidth:1,
+          titleColor: '#c9a84c', bodyColor: 'rgba(232,228,220,.75)',
+          titleFont: { family:'DM Mono', size:11 }, bodyFont: { family:'DM Mono', size:10 }, padding:10,
+          callbacks: {
+            title: function(items){ return 'Año: ' + items[0].label; },
+            label: function(item){
+              if (item.dataset.label === 'Umbral quiebra técnica 3:1') return ' Umbral 3:1 (línea de referencia)';
+              return ' ' + item.dataset.label + ': ' + item.raw + ':1';
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid:{ color:'rgba(255,255,255,.03)' },
+             ticks:{ color:'rgba(232,228,220,.35)', font:{family:'DM Mono',size:9}, maxTicksLimit:10 }},
+        y: { grid:{ color:'rgba(255,255,255,.03)' }, min:1.5, max:6,
+             ticks:{ color:'rgba(232,228,220,.35)', font:{family:'DM Mono',size:9} },
+             title:{ display:true, text:'Cotizantes por pensionado', color:'rgba(232,228,220,.25)', font:{size:9} }}
+      }
+    }
+  });
+}
+
+function updateRazonChart(fec, mig) {
+  if (!window.chartRazon) return;
+  var factFec = 1 + fec/100;
+  var factMig = 1 + mig/100;
+  var RAZ_SCEN = [];
+  for (var _j = 0; _j < ANIOS_RAZ.length; _j++) {
+    var _ipd_s;
+    if (ANIOS_RAZ[_j] <= 2030) {
+      var _ts = ANIOS_RAZ[_j] - 2022;
+      var _ibs = 6.622 + (7.60 - 6.622) * _ts / 8;
+      _ipd_s = _ibs * (1 / factFec) * (1 + Math.max(0,mig)/100 * 0.04);
+    } else {
+      var _t2s = ANIOS_RAZ[_j] - 2030;
+      _ipd_s = (7.60 * (1/factFec)) + 0.12 * _t2s;
+    }
+    RAZ_SCEN.push(parseFloat(calcRazon(_ipd_s).toFixed(2)));
+  }
+
+  window.chartRazon.data.datasets[0].data = RAZ_BASE;
+  window.chartRazon.data.datasets[1].data = RAZ_SCEN;
+  window.chartRazon.update();
+
+  var anio3Scen = null;
+  for (var _k = 0; _k < RAZ_SCEN.length; _k++) {
+    if (RAZ_SCEN[_k] <= 3.0 && !anio3Scen) anio3Scen = ANIOS_RAZ[_k];
+  }
+
+  var cR = document.getElementById('insRazon');
+  if (!cR) return;
+  cR.innerHTML = '';
+
+  function mkRCard(cls, val, tit, det) {
+    var d = document.createElement('div');
+    d.className = 'ins ' + cls;
+    d.innerHTML = '<span class="ins-val">' + val + '</span>'
+      + '<span class="ins-lbl"><strong>' + tit + '</strong><br>' + det + '</span>';
+    return d;
+  }
+
+  var raz2030 = RAZ_BASE[8];
+  var scenNombre = (fec===0&&mig===0) ? 'base' : (fec<0||mig>0) ? 'crítico' : 'suavizado';
+
+  cR.appendChild(mkRCard('red', '5.3:1',
+    'Razón actual — El Salvador (ISSS nov. 2022)',
+    '970,242 cotizantes y 182,483 pensionados. Punto de partida verificado y la más baja del TN.'));
+
+  cR.appendChild(mkRCard(raz2030 <= 4.0 ? 'red' : '', raz2030.toFixed(1) + ':1',
+    'Razón proyectada 2030 — Escenario base (inercial)',
+    'Si la tendencia inercial continúa sin reforma, la razón caerá a ' + raz2030.toFixed(1)
+    + ':1 en 2030. Cada punto de IPD adicional reduce la razón en ~0.38 cotizantes/pensionado.'));
+
+  if (anio3Scen) {
+    var cls3 = anio3Scen <= 2033 ? 'red' : '';
+    cR.appendChild(mkRCard(cls3, anio3Scen + '',
+      'Año en que se alcanza razón 3:1 — Escenario ' + scenNombre,
+      anio3Scen <= 2035
+        ? 'En ' + anio3Scen + ' el sistema llega a la zona de quiebra técnica (3 cotizantes por pensionado). '
+          + 'Históricamente los sistemas de reparto requieren subsidio fiscal estructural bajo ese umbral.'
+        : 'Bajo el escenario ' + scenNombre + ', el umbral 3:1 se alcanza en ' + anio3Scen
+          + '. Cada año de reforma previsional amplia el margen.'));
+  } else {
+    cR.appendChild(mkRCard('green', '>2040',
+      'El escenario activo no alcanza 3:1 antes de 2040',
+      'El escenario ' + scenNombre + ' mantiene la razón por encima de 3:1 hasta 2040. '
+      + 'Esto demuestra que las reformas tienen efecto medible y concreto.'));
+  }
+
+  var anio3Base = anioRazon3Base || '>2040';
+  var sub = document.getElementById('razon3Sub');
+  if (sub) sub.innerHTML = 'Razón cotizantes/pensionado proyectada 2022–2040. '
+    + '<strong style="color:#ef9a9a">Escenario base: umbral 3:1 estimado en ' + anio3Base + '.</strong> '
+    + ' Correlación: cada punto adicional de IPD degrada la razón en ~0.38 cotizantes/pensionado (base ISSS 2022 + IPD 6.62).';
+}
+
+initRazonChart2();
+// Conectar botón X con cada gráfico
+attachTooltipClose(chartIE);
+attachTooltipClose(chartIPD);
+recalc();
+</script>
+  <!-- Panel emergente contextual -->
+  <div class="ctx-panel" id="ctxPanel">
+    <button class="ctx-close" onclick="cerrarPanel()">&#x2715;</button>
+    <span class="ctx-tag" id="ctxTag">Detalle</span>
+    <div class="ctx-title" id="ctxTitle"></div>
+    <div class="ctx-body" id="ctxBody"></div>
+  </div>
+
+</body>
+</html>
